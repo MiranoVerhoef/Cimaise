@@ -240,7 +240,8 @@
     "galleries.empty_text": "Er zijn nog geen galerijen gepubliceerd.",
     "galleries.empty_title": "Geen galerijen",
     "galleries.subtitle": "Bekijk alle fotogalerijen en gebruik de filters om te vinden wat je zoekt.",
-    "galleries.title": "Gallerij"
+    "galleries.title": "Gallerij",
+    "galleries.results_text": "galerijen"
   },
   "general": {
     "general.cancel": "Annuleren",

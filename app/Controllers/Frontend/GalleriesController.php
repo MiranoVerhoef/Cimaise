@@ -343,7 +343,7 @@ class GalleriesController extends BaseController
             'description' => ['Browse all photography galleries with advanced filtering options', 'galleries.subtitle'],
             'filter_button_text' => ['Filters', 'filter.filters'],
             'clear_filters_text' => ['Clear filters', 'filter.clear'],
-            'results_text' => ['galleries', 'nav.galleries'],
+            'results_text' => ['galleries', 'galleries.results_text'],
             'no_results_title' => ['No galleries found', 'filter.no_galleries_title'],
             'no_results_text' => ['We couldn\'t find any galleries matching your current filters. Try adjusting your search criteria or clearing all filters.', 'filter.no_galleries_text'],
             'view_button_text' => ['View', 'general.view'],
