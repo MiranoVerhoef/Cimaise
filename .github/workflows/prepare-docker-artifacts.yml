@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 6ccbd4d34c9c18f50b5ec0c2b73ef8f9dab01b3b
+          ref: e93790a48356d5ae5673682feea706cd471ba47d
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Build Docker archive
@@ -32,7 +32,7 @@ jobs:
           tags: cimaise-local:1.5.1-test.1
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=6ccbd4d34c9c18f50b5ec0c2b73ef8f9dab01b3b
+            org.opencontainers.image.revision=e93790a48356d5ae5673682feea706cd471ba47d
           cache-from: type=gha,scope=linux-${{ matrix.arch }}
           outputs: type=docker,dest=${{ runner.temp }}/cimaise.tar
       - name: Encrypt archive for transfer
@@ -50,4 +50,5 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+
 
