@@ -534,6 +534,18 @@ const assert = require('node:assert/strict');
   await page.locator('[name="logo_max_width"]').fill('96');
   await saveForm('#branding-form');
   assert.equal(await page.locator('[name="logo_max_width"]').inputValue(), '96');
+  await page.goto('/admin/settings');
+  await page.locator('[name="site_language"]').selectOption('nl');
+  await saveForm('#settings-form');
+  const dutchGallery = await anonymous.newPage();
+  assert.equal((await dutchGallery.goto('/galleries')).status(), 200);
+  assert.equal(await dutchGallery.locator('html').getAttribute('lang'), 'nl');
+  assert.match(await dutchGallery.locator('h1').innerText(), /Alle galerijen/);
+  await dutchGallery.close();
+  await page.reload();
+  await page.locator('[name="site_language"]').selectOption('en');
+  await saveForm('#settings-form');
+  await page.goto('/admin/branding');
   const customFavicon = page.locator('#custom-favicon-heading').locator('..');
   await customFavicon.waitFor();
   await page.locator('[name="logo_type"][value="text"]').check();
@@ -541,13 +553,19 @@ const assert = require('node:assert/strict');
   await page.locator('[name="logo_type"][value="image"]').check();
   const faviconUploadResponse = page.waitForResponse(response =>
     response.url().endsWith('/admin/settings/favicon-source-upload') && response.request().method() === 'POST');
-  await customFavicon.locator('input[type="file"]').setInputFiles({
+  await customFavicon.locator('#favicon-uppy input[type="file"]').setInputFiles({
     name: 'custom-favicon.jpg', mimeType: 'image/jpeg', buffer: await image.body(),
   });
   const faviconSource = await (await faviconUploadResponse).json();
   assert.equal(faviconSource.ok, true);
   await page.waitForFunction(path => document.getElementById('favicon_source').value === path, faviconSource.path);
-  const faviconForm = await customFavicon.locator('button[type="submit"]').evaluate(button => ({
+  const replaceFaviconResponse = page.waitForResponse(response =>
+    response.url().endsWith('/admin/settings/favicon-source-upload') && response.request().method() === 'POST');
+  await customFavicon.locator('#favicon-uppy input[type="file"]').setInputFiles({
+    name: 'custom-favicon.jpg', mimeType: 'image/jpeg', buffer: await image.body(),
+  });
+  assert.equal((await (await replaceFaviconResponse).json()).ok, true);
+  const faviconForm = await customFavicon.locator('#generate-favicons-text-btn').evaluate(button => ({
     action: button.formAction, values: Object.fromEntries(new FormData(button.form)),
   }));
   assert.equal((await context.request.post(faviconForm.action, { form: faviconForm.values, maxRedirects: 0 })).status(), 302);
@@ -556,6 +574,42 @@ const assert = require('node:assert/strict');
   assert.notDeepEqual(await customIcon.body(), faviconBefore);
   await page.reload();
   assert.equal(await page.locator('#site_logo').inputValue(), lightLogoPath);
+  const faviconLight = page.locator('#cimaise-tab-icon');
+  const lightIcon = await faviconLight.getAttribute('data-light-icon');
+  assert.match(lightIcon, /favicon-light\.png\?v=/);
+  assert.equal(await faviconLight.getAttribute('data-dark-icon'), lightIcon);
+
+  const darkFaviconResponse = page.waitForResponse(response =>
+    response.url().endsWith('/admin/settings/favicon-source-upload?theme=dark') && response.request().method() === 'POST');
+  const darkFaviconImage = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ff8800';
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await customFavicon.locator('#favicon-uppy-dark input[type="file"]').setInputFiles({
+    name: 'dark-favicon.png', mimeType: 'image/png', buffer: Buffer.from(darkFaviconImage, 'base64'),
+  });
+  const darkFavicon = await (await darkFaviconResponse).json();
+  assert.equal(darkFavicon.ok, true);
+  await page.waitForFunction(path => document.getElementById('favicon_source_dark').value === path, darkFavicon.path);
+  const darkFaviconForm = await customFavicon.locator('#generate-favicons-text-btn-dark').evaluate(button => ({
+    action: button.formAction, values: Object.fromEntries(new FormData(button.form)),
+  }));
+  assert.equal((await context.request.post(darkFaviconForm.action, { form: darkFaviconForm.values, maxRedirects: 0 })).status(), 302);
+  await page.reload();
+  const darkIcon = await faviconLight.getAttribute('data-dark-icon');
+  assert.match(darkIcon, /favicon-dark\.png\?v=/);
+  assert.equal(await faviconLight.getAttribute('data-light-icon'), lightIcon);
+  const darkIconResponse = await context.request.get(darkIcon);
+  assert.equal(darkIconResponse.status(), 200);
+  assert.notDeepEqual(await darkIconResponse.body(), await (await context.request.get(lightIcon)).body());
+  const previousIcon = await faviconLight.getAttribute('href');
+  await page.locator('#admin-theme-toggle').click();
+  await page.waitForFunction(href => document.getElementById('cimaise-tab-icon').getAttribute('href') !== href, previousIcon);
+  await page.locator('#admin-theme-toggle').click();
 
   await page.goto('/admin/pages/about');
   await page.locator('[name="about_menu_label"]').fill('Contact');
@@ -599,7 +653,17 @@ const assert = require('node:assert/strict');
   const menuEditor = page.locator('#album-grid-menu-editor');
   await menuEditor.locator('[data-menu-add]').click();
   await menuEditor.locator('[data-menu-groups] input').last().fill('Featured work');
-  await menuEditor.locator('[data-menu-categories] select').first().selectOption({ label: 'Featured work' });
+  const categoryGrip = menuEditor.locator('[data-menu-drop="0"] [data-menu-grip]').first();
+  const targetLane = menuEditor.locator('[data-menu-drop="1"]');
+  await categoryGrip.scrollIntoViewIfNeeded();
+  await targetLane.scrollIntoViewIfNeeded();
+  const [from, to] = await Promise.all([categoryGrip.boundingBox(), targetLane.boundingBox()]);
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  assert.equal(await targetLane.locator('[data-dragging]').count(), 1);
+  await page.mouse.up();
+  await menuEditor.locator(':scope > details > summary').click();
   await menuEditor.locator('[data-menu-preview] summary').filter({ hasText: 'Featured work' }).waitFor();
   await saveForm('#home-form');
   await themedPage.goto('/contact');

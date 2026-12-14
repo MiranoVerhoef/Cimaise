@@ -62,6 +62,7 @@
               <option value="en" {{ settings['site.language']|default('en') == 'en' ? 'selected' }}>{{ trans('admin.settings.language_en') }}</option>
               <option value="fr" {{ settings['site.language'] == 'fr' ? 'selected' }}>{{ trans('admin.settings.language_fr') }}</option>
               <option value="it" {{ settings['site.language'] == 'it' ? 'selected' }}>{{ trans('admin.settings.language_it') }}</option>
+              <option value="nl" {{ settings['site.language'] == 'nl' ? 'selected' }}>Nederlands</option>
             </select>
             <p class="text-xs text-gray-500 mt-1">{{ trans('admin.settings.frontend_language_hint') }}</p>
           </div>

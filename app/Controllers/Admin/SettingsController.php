@@ -89,7 +89,7 @@ class SettingsController extends BaseController
     private function brandingChanges(array $data): array
     {
         $changes = [];
-        foreach (['site_logo' => 'site.logo', 'site_logo_dark' => 'site.logo_dark', 'favicon_source' => 'site.favicon_source'] as $field => $key) {
+        foreach (['site_logo' => 'site.logo', 'site_logo_dark' => 'site.logo_dark', 'favicon_source' => 'site.favicon_source', 'favicon_source_dark' => 'site.favicon_source_dark'] as $field => $key) {
             if (array_key_exists($field, $data)) {
                 $changes[$key] = trim((string) $data[$field]) ?: null;
             }
@@ -147,7 +147,7 @@ class SettingsController extends BaseController
         if ($definition !== null) {
             $data = array_intersect_key($data, array_flip($definition['fields']));
         } elseif ($scopedGeneral) {
-            $data = array_diff_key($data, array_flip(array_merge(AdminSettingsSections::movedFields(), ['site_logo', 'site_logo_dark', 'logo_type', 'favicon_source'])));
+            $data = array_diff_key($data, array_flip(array_merge(AdminSettingsSections::movedFields(), ['site_logo', 'site_logo_dark', 'logo_type', 'favicon_source', 'favicon_source_dark'])));
         }
         $svc = new SettingsService($this->db);
         $changes = [];
@@ -735,6 +735,8 @@ class SettingsController extends BaseController
 
             if ($result['success']) {
                 $svc->set('pwa.existing_icons', []);
+                $svc->set('site.favicon_light_revision', '');
+                $this->clearPageCache($svc);
                 $generatedCount = count($result['generated']);
                 $message = str_replace('{count}', (string)$generatedCount, trans('admin.flash.favicon_success'));
 
@@ -809,8 +811,9 @@ class SettingsController extends BaseController
         };
 
         $publicPath = dirname(__DIR__, 3) . '/public';
-        $filename = 'favicon-source.' . $ext;
-        $relativePath = '/' . $filename;
+        $dark = ($request->getQueryParams()['theme'] ?? null) === 'dark';
+        $filename = 'favicon-source' . ($dark ? '-dark' : '');
+        $relativePath = '/media/' . $filename . '.' . $ext;
         $absolutePath = $publicPath . $relativePath;
 
         // Validate on a temporary file in the same directory first: strip
@@ -818,7 +821,7 @@ class SettingsController extends BaseController
         // the pixel cap. The previous source is removed only once the new one
         // is known good, so a rejected upload never leaves the setting
         // pointing at a deleted file.
-        $tmpPath = $publicPath . '/.favicon-source-upload-' . bin2hex(random_bytes(8)) . '.' . $ext;
+        $tmpPath = $publicPath . '/media/.favicon-source-upload-' . bin2hex(random_bytes(8)) . '.' . $ext;
         try {
             $file->moveTo($tmpPath);
         } catch (\Throwable) {
@@ -854,7 +857,7 @@ class SettingsController extends BaseController
 
             // Save setting
             $svc = new SettingsService($this->db);
-            $svc->set('site.favicon_source', $relativePath);
+            $svc->set($dark ? 'site.favicon_source_dark' : 'site.favicon_source', $relativePath);
 
             // Only now that the new source is in place and the setting points at
             // it, remove the other-format sources. The names come from a fixed
@@ -865,7 +868,7 @@ class SettingsController extends BaseController
                 if ($oldExt === $ext) {
                     continue; // this is the file the rename above just replaced
                 }
-                $oldFile = realpath($publicPath . '/favicon-source.' . $oldExt);
+                $oldFile = realpath($publicPath . '/media/' . $filename . '.' . $oldExt);
                 if ($oldFile === false || $publicReal === false) {
                     continue;
                 }
@@ -901,7 +904,9 @@ class SettingsController extends BaseController
         try {
             // Get favicon source path from settings
             $svc = new SettingsService($this->db);
-            $sourcePath = (string)$svc->get('site.favicon_source', '');
+            $dark = ($request->getQueryParams()['theme'] ?? null) === 'dark';
+            $theme = $dark ? 'dark' : 'light';
+            $sourcePath = (string) $svc->get($dark ? 'site.favicon_source_dark' : 'site.favicon_source', '');
 
             if ($sourcePath === '') {
                 $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_required')];
@@ -910,9 +915,12 @@ class SettingsController extends BaseController
 
             // Convert relative path to absolute path
             $publicPath = dirname(__DIR__, 3) . '/public';
-            $absoluteSourcePath = $publicPath . $sourcePath;
+            $absoluteSourcePath = realpath($publicPath . $sourcePath);
+            $publicRoot = realpath($publicPath);
 
-            if (!file_exists($absoluteSourcePath)) {
+            if ($absoluteSourcePath === false || $publicRoot === false
+                || !str_starts_with($absoluteSourcePath, $publicRoot . DIRECTORY_SEPARATOR)
+                || !is_file($absoluteSourcePath)) {
                 $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_not_found')];
                 return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
             }
@@ -932,10 +940,17 @@ class SettingsController extends BaseController
 
             // Generate favicons
             $faviconService = new \App\Services\FaviconService($publicPath);
-            $result = $faviconService->generateFavicons($absoluteSourcePath);
+            $result = $faviconService->generateFavicons($absoluteSourcePath, $theme);
 
             if ($result['success']) {
-                $svc->set('pwa.existing_icons', []);
+                $file = 'media/favicon-' . $theme . '.png';
+                if (in_array($file, $result['generated'], true)) {
+                    $svc->set('site.favicon_' . $theme . '_revision', hash_file('sha256', $publicPath . '/' . $file));
+                }
+                if (!$dark) {
+                    $svc->set('pwa.existing_icons', []);
+                }
+                $this->clearPageCache($svc);
                 $generatedCount = count($result['generated']);
                 $message = str_replace('{count}', (string)$generatedCount, trans('admin.flash.favicon_success'));
 
