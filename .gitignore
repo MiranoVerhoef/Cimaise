@@ -58,6 +58,7 @@ storage/rate_limits/*
 storage/translations/*
 !storage/translations/.gitkeep
 !storage/translations/fr.json
+!storage/translations/nl.json
 !storage/translations/fr_admin.json
 
 # Updater backups (full code + DB copies) and lock files

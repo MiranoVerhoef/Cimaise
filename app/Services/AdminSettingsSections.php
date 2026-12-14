@@ -7,6 +7,11 @@ final class AdminSettingsSections
 {
     /** @var array<string, array{title: string, fields: list<string>, keys: list<string>}> */
     public const PAGES = [
+        'language' => [
+            'title' => 'admin.settings.language',
+            'fields' => ['site_language', 'admin_language'],
+            'keys' => ['site.language', 'admin.language'],
+        ],
         'images' => [
             'title' => 'admin.settings.image_processing',
             'fields' => ['fmt_avif', 'fmt_webp', 'fmt_jpg', 'fmt_jxl', 'q_avif', 'q_webp', 'q_jpg', 'q_jxl', 'preview_w', 'bp_sm', 'bp_md', 'bp_lg', 'bp_xl', 'bp_xxl', 'variants_async'],

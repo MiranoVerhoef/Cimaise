@@ -23,7 +23,7 @@ class TwigGlobalsCache
      * globals changes (new/renamed keys), so deployed caches with the old shape
      * are never served to templates expecting the new key.
      */
-    private const CACHE_KEY_PREFIX = 'twig_globals:v9:';
+    private const CACHE_KEY_PREFIX = 'twig_globals:v10:';
     private const TTL = 300; // 5 minutes
 
     /**
@@ -90,6 +90,8 @@ class TwigGlobalsCache
                     $settings->get(AlbumGridMenu::SETTING),
                     (new NavigationService($db))->getNavigationCategories()
                 ),
+                'favicon_light_revision' => $settings->get('site.favicon_light_revision'),
+                'favicon_dark_revision' => $settings->get('site.favicon_source_dark') ? $settings->get('site.favicon_dark_revision') : null,
                 'site_logo' => $settings->get('site.logo'),
                 'site_logo_dark' => $settings->get('site.logo_dark'),
                 'site_logo_variants' => $settings->get('site.logo_variants'),
