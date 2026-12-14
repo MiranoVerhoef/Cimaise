@@ -656,7 +656,7 @@ const assert = require('node:assert/strict');
   assert.equal(await page.locator('label[data-template="album-grid"] .fa-th-large').count(), 1);
   const menuEditor = page.locator('#album-grid-menu-editor');
   await menuEditor.locator('[data-menu-add]').click();
-  await menuEditor.locator('[data-menu-groups] input').last().fill('Featured work');
+  await menuEditor.locator('[data-menu-groups] input[type="text"]').last().fill('Featured work');
   const categoryGrip = menuEditor.locator('[data-menu-drop="0"] [data-menu-grip]').first();
   const targetLane = menuEditor.locator('[data-menu-drop="1"]');
   await categoryGrip.scrollIntoViewIfNeeded();
@@ -673,7 +673,7 @@ const assert = require('node:assert/strict');
   await themedPage.goto('/contact');
   await themedPage.locator('.album-grid-sidebar summary').filter({ hasText: 'Featured work' }).waitFor();
   await page.reload();
-  assert.equal(await menuEditor.locator('[data-menu-groups] input').last().inputValue(), 'Featured work');
+  assert.equal(await menuEditor.locator('[data-menu-groups] input[type="text"]').last().inputValue(), 'Featured work');
   await menuEditor.locator('[data-menu-reset]').click();
   await saveForm('#home-form');
 
