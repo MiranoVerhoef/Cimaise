@@ -598,7 +598,7 @@ const assert = require('node:assert/strict');
   });
   const darkFavicon = await (await darkFaviconResponse).json();
   assert.equal(darkFavicon.ok, true);
-  await page.waitForFunction(path => document.getElementById('favicon_source_dark').value === path, darkFavicon.path);
+  await page.waitForFunction(path => document.getElementById('favicon_source-dark')?.value === path, darkFavicon.path);
   const darkFaviconForm = await customFavicon.locator('#generate-favicons-text-btn-dark').evaluate(button => ({
     action: button.formAction, values: Object.fromEntries(new FormData(button.form)),
   }));
