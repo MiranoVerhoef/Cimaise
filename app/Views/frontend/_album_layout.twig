@@ -21,7 +21,7 @@
     </section>
   {% endif %}
 </div>
-{% if album_layout_preview|default(false) %}
+{% if (layout_preview ?? false) %}
   <div id="layout-preview-templates" hidden>
     {% for image in images %}
       <template data-layout-photo="{{ image.id }}">

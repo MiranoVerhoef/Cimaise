@@ -1340,7 +1340,7 @@ return function (App $app, array $container) {
         $resp->getBody()->write('Service Unavailable');
         return $resp;
     });
-    $app->map(['GET', 'POST'], '/admin/albums/{id}/layout', function (Request $request, Response $response, array $args) use ($container) {
+    $app->map(['GET', 'POST'], '/admin/albums/{id:[0-9]+}/layout', function (Request $request, Response $response, array $args) use ($container) {
         $controller = new \App\Controllers\Admin\AlbumLayoutController($container['db'], Twig::fromRequest($request));
         return $request->getMethod() === 'POST'
             ? $controller->save($request, $response, $args)

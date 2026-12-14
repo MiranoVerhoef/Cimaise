@@ -8,6 +8,7 @@ use App\Controllers\BaseController;
 use App\Services\AlbumLayoutService;
 use App\Support\Database;
 use InvalidArgumentException;
+use JsonException;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Views\Twig;
@@ -46,54 +47,69 @@ final class AlbumLayoutController extends BaseController
         ]);
     }
 
+    /**
+     * @param array<string, string> $args
+     */
     public function save(Request $request, Response $response, array $args): Response
     {
+        $response = $response->withHeader('Cache-Control', 'private, no-store');
         if (!$this->validateCsrf($request)) {
-            return $this->csrfErrorJson($response);
+            return $this->jsonResponse($response, ['error' => trans('admin.flash.csrf_invalid')], 403);
         }
         $albumId = (int) $args['id'];
-        $album = $this->db->query('SELECT slug FROM albums WHERE id = ?', [$albumId])->fetch();
-        if (!$album) {
-            return $response->withStatus(404);
+        if ($this->db->query('SELECT 1 FROM albums WHERE id = ?', [$albumId])->fetchColumn() === false) {
+            return $this->jsonResponse($response, ['error' => trans('admin.flash.album_not_found')], 404);
         }
+
         $body = (array) $request->getParsedBody();
-        if (!is_int($body['revision'] ?? null) || !is_string($body['action'] ?? null)) {
-            return $this->jsonResponse($response, ['error' => 'Invalid save request.'], 422);
-        }
+        $revision = $body['revision'] ?? null;
+        $action = $body['action'] ?? null;
+        $layout = $body['layout'] ?? null;
         $service = new AlbumLayoutService($this->db);
-        $action = $body['action'];
-        try {
-            $layout = null;
-            if ($action !== 'default') {
-                $ids = array_map('intval', array_column($this->images($albumId), 'id'));
-                if ($action === 'restore') {
-                    $version = $body['version'] ?? null;
-                    if (!is_array($version) || !is_int($version['revision'] ?? null) || !is_string($version['kind'] ?? null)) {
-                        throw new InvalidArgumentException('Select a layout version.');
-                    }
-                    $snapshot = $service->snapshot($albumId, $version['revision'], $version['kind']);
-                    if ($snapshot === null) {
-                        return $this->jsonResponse($response, ['error' => 'This layout version is no longer available.'], 404);
-                    }
-                    $layout = $service->normalize($snapshot, $ids);
-                } else {
-                    if (!is_array($body['layout'] ?? null)) {
-                        throw new InvalidArgumentException('Layout is missing or too large.');
-                    }
-                    $layout = $service->normalize($body['layout'], $ids);
-                }
-            }
-            $revision = $service->save($albumId, $body['revision'], $layout, $action);
-        } catch (InvalidArgumentException | \JsonException $error) {
-            return $this->jsonResponse($response, ['error' => $error->getMessage()], 422);
-        } catch (\RuntimeException $error) {
-            if ($error->getCode() !== 409) {
-                throw $error;
-            }
-            return $this->jsonResponse($response, ['error' => $error->getMessage()], 409);
+        if (!is_int($revision) || $revision < 0 || !is_string($action)) {
+            return $this->invalidLayout($response);
         }
-        return $this->jsonResponse($response, ['ok' => true, 'revision' => $revision, 'layout' => $layout,
-            'history' => $service->history($albumId)])
-            ->withHeader('Cache-Control', 'no-store');
+
+        if ($action === 'restore') {
+            $version = $body['version'] ?? null;
+            if (!is_array($version) || !is_int($version['revision'] ?? null) || !is_string($version['kind'] ?? null)) {
+                return $this->invalidLayout($response);
+            }
+            $layout = $service->snapshot($albumId, $version['revision'], $version['kind']);
+            if ($layout === null) {
+                return $this->jsonResponse($response, ['error' => 'This layout version is no longer available.'], 404);
+            }
+        }
+        if ($action !== 'default' && !is_array($layout)) {
+            return $this->invalidLayout($response);
+        }
+
+        $imageIds = $action === 'default' ? null : array_map('intval', $this->db
+            ->query('SELECT id FROM images WHERE album_id = ?', [$albumId])
+            ->fetchAll(\PDO::FETCH_COLUMN));
+        $savedLayout = null;
+        try {
+            $revision = $service->save($albumId, $revision, $action === 'default' ? null : $layout, $action, $imageIds, $savedLayout);
+        } catch (InvalidArgumentException | JsonException) {
+            return $this->invalidLayout($response);
+        } catch (\RuntimeException $error) {
+            return match ($error->getCode()) {
+                404 => $this->jsonResponse($response, ['error' => trans('admin.flash.album_not_found')], 404),
+                409 => $this->jsonResponse($response, ['error' => trans('admin.layout.stale')], 409),
+                default => throw $error,
+            };
+        }
+
+        return $this->jsonResponse($response, [
+            'ok' => true,
+            'revision' => $revision,
+            'layout' => $savedLayout,
+            'history' => $service->history($albumId),
+        ]);
+    }
+
+    private function invalidLayout(Response $response): Response
+    {
+        return $this->jsonResponse($response, ['error' => trans('admin.layout.invalid_layout')], 422);
     }
 }

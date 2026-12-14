@@ -980,7 +980,10 @@ class PageController extends BaseController
 
     public function previewAlbumLayout(Request $request, Response $response, int $albumId): Response
     {
-        if (!$this->isAdmin()) {
+        // Not isAdmin(): it is false while the admin browses the site "as a
+        // visitor", and the editor preview must keep working in that mode.
+        $this->ensureSession();
+        if (empty($_SESSION['admin_id']) || !\App\Support\AdminSession::isCurrent()) {
             return $response->withStatus(403)->withHeader('Cache-Control', 'private, no-store');
         }
 
@@ -1571,11 +1574,17 @@ class PageController extends BaseController
             // Use authenticated URLs for unpublished and protected images.
             foreach ($images as &$image) {
                 $adminMedia = '/admin/media/images/' . (int) $image['id'];
-                $image['url'] = $image['fallback_src'] = $image['lightbox_url'] = $adminMedia . '/original';
                 foreach ($image['variants'] as &$variant) {
                     $variant['path'] = $adminMedia . '/variants/' . $variant['variant'] . '.' . $variant['format'];
                 }
                 unset($variant);
+                // Browser-ready variants, never the original: it can be a
+                // 40 MP file or a HEIC that the browser cannot decode.
+                $grid = \App\Services\ImageVariantsService::getBestGridVariant($image['variants']);
+                $lightbox = \App\Services\ImageVariantsService::getBestLightboxVariant($image['variants']);
+                $gridUrl = $grid['path'] ?? ($lightbox['path'] ?? $adminMedia . '/original');
+                $image['url'] = $image['fallback_src'] = $gridUrl;
+                $image['lightbox_url'] = $lightbox['path'] ?? $gridUrl;
             }
             unset($image);
         }
@@ -1895,9 +1904,9 @@ class PageController extends BaseController
 
         $rendered = $this->view->render($response, $twigTemplate, array_merge($cacheableData, $this->albumLayoutData($cacheableData), [
             'is_admin' => $isAdmin,
-            'album_layout_preview' => $layoutPreview,
             'nsfw_consent' => $this->hasNsfwConsent(),
             'csrf' => $_SESSION['csrf'] ?? '',
+            'layout_preview' => $layoutPreview,
         ]));
 
         // A password/NSFW album is only ever rendered for a visitor whose SESSION
