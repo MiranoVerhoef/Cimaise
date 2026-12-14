@@ -50,8 +50,13 @@ class SettingsController extends BaseController
             'zlib' => extension_loaded('zlib')
         ];
 
+        $section = $request->getAttribute('settings_section', 'general');
+        $languages = $section === 'language' ? new \App\Services\TranslationService($this->db) : null;
+
         return $this->view->render($response, 'admin/settings.twig', [
-            'settingsPage' => $request->getAttribute('settings_section', 'general'),
+            'settingsPage' => $section,
+            'siteLanguages' => $languages?->getAvailableLanguages('frontend') ?? [],
+            'adminLanguages' => $languages?->getAvailableLanguages('admin') ?? [],
             'settingsPageTitle' => AdminSettingsSections::PAGES[$request->getAttribute('settings_section', '')]['title'] ?? 'admin.settings.general',
             'settings' => $settings,
             'templates' => $templates,
@@ -254,9 +259,16 @@ class SettingsController extends BaseController
             : 'Y-m-d';
         $changes['date.format'] = $dateFormat;
 
-        // Site language setting
-        $siteLanguage = preg_replace('/[^a-z0-9_-]/i', '', (string)($data['site_language'] ?? 'en')) ?: 'en';
-        $changes['site.language'] = $siteLanguage;
+        // Update each language only when a value from a supported pack is submitted.
+        if (isset($data['site_language']) || isset($data['admin_language'])) {
+            $languages = new \App\Services\TranslationService($this->db);
+            foreach (['site' => 'frontend', 'admin' => 'admin'] as $setting => $scope) {
+                $language = $data[$setting . '_language'] ?? null;
+                if (in_array($language, array_column($languages->getAvailableLanguages($scope), 'code'), true)) {
+                    $changes[$setting . '.language'] = $language;
+                }
+            }
+        }
 
         // reCAPTCHA settings
         $recaptchaSiteKey = trim((string)($data['recaptcha_site_key'] ?? ''));
