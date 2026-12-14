@@ -715,7 +715,7 @@
 
 {% block scripts %}
 {% include 'frontend/_gallery_runtime.twig' %}
-{% if album_layout_preview|default(false) %}
+{% if (layout_preview ?? false) %}
 <script nonce="{{ csp_nonce() }}" defer src="{{ base_path }}/assets/js/album-layout-preview.js?v={{ app_version }}"></script>
 {% endif %}
 {% endblock %}
