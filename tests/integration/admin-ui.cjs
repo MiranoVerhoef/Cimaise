@@ -559,6 +559,19 @@ const assert = require('node:assert/strict');
   await page.locator('[name="logo_type"][value="text"]').check();
   assert.equal(await customFavicon.isVisible(), true);
   await page.locator('[name="logo_type"][value="image"]').check();
+  const uploadPairs = [['#logo-uppy', '#logo-uppy-dark'], ['#favicon-uppy', '#favicon-uppy-dark']];
+  for (const [light, dark] of uploadPairs) {
+    const [left, right] = await Promise.all([page.locator(light).boundingBox(), page.locator(dark).boundingBox()]);
+    assert.equal(right.y, left.y);
+    assert.ok(right.x >= left.x + left.width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [light, dark] of uploadPairs) {
+    const [top, bottom] = await Promise.all([page.locator(light).boundingBox(), page.locator(dark).boundingBox()]);
+    assert.equal(bottom.x, top.x);
+    assert.ok(bottom.y >= top.y + top.height);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const faviconUploadResponse = page.waitForResponse(response =>
     response.url().endsWith('/admin/settings/favicon-source-upload') && response.request().method() === 'POST');
   await customFavicon.locator('#favicon-uppy input[type="file"]').setInputFiles({
@@ -573,20 +586,6 @@ const assert = require('node:assert/strict');
     name: 'custom-favicon.jpg', mimeType: 'image/jpeg', buffer: await image.body(),
   });
   assert.equal((await (await replaceFaviconResponse).json()).ok, true);
-  const faviconForm = await customFavicon.locator('#generate-favicons-text-btn').evaluate(button => ({
-    action: button.formAction, values: Object.fromEntries(new FormData(button.form)),
-  }));
-  assert.equal((await context.request.post(faviconForm.action, { form: faviconForm.values, maxRedirects: 0 })).status(), 302);
-  const customIcon = await context.request.get('/favicon.ico');
-  assert.equal(customIcon.status(), 200);
-  assert.notDeepEqual(await customIcon.body(), faviconBefore);
-  await page.reload();
-  assert.equal(await page.locator('#site_logo').inputValue(), lightLogoPath);
-  const faviconLight = page.locator('#cimaise-tab-icon');
-  const lightIcon = await faviconLight.getAttribute('data-light-icon');
-  assert.match(lightIcon, /favicon-light\.png\?v=/);
-  assert.equal(await faviconLight.getAttribute('data-dark-icon'), lightIcon);
-
   const darkFaviconResponse = page.waitForResponse(response =>
     response.url().endsWith('/admin/settings/favicon-source-upload?theme=dark') && response.request().method() === 'POST');
   const darkFaviconImage = await page.evaluate(() => {
@@ -603,14 +602,18 @@ const assert = require('node:assert/strict');
   const darkFavicon = await (await darkFaviconResponse).json();
   assert.equal(darkFavicon.ok, true);
   await page.waitForFunction(path => document.getElementById('favicon_source-dark')?.value === path, darkFavicon.path);
-  const darkFaviconForm = await customFavicon.locator('#generate-favicons-text-btn-dark').evaluate(button => ({
-    action: button.formAction, values: Object.fromEntries(new FormData(button.form)),
-  }));
-  assert.equal((await context.request.post(darkFaviconForm.action, { form: darkFaviconForm.values, maxRedirects: 0 })).status(), 302);
+  await saveForm('#branding-form');
   await page.reload();
+  const customIcon = await context.request.get('/favicon.ico');
+  assert.equal(customIcon.status(), 200);
+  assert.notDeepEqual(await customIcon.body(), faviconBefore);
+  assert.equal(await page.locator('#site_logo').inputValue(), lightLogoPath);
+
+  const faviconLight = page.locator('#cimaise-tab-icon');
+  const lightIcon = await faviconLight.getAttribute('data-light-icon');
   const darkIcon = await faviconLight.getAttribute('data-dark-icon');
+  assert.match(lightIcon, /favicon-light\.png\?v=/);
   assert.match(darkIcon, /favicon-dark\.png\?v=/);
-  assert.equal(await faviconLight.getAttribute('data-light-icon'), lightIcon);
   const darkIconResponse = await context.request.get(darkIcon);
   assert.equal(darkIconResponse.status(), 200);
   assert.notDeepEqual(await darkIconResponse.body(), await (await context.request.get(lightIcon)).body());
@@ -618,6 +621,10 @@ const assert = require('node:assert/strict');
   await page.locator('#admin-theme-toggle').click();
   await page.waitForFunction(href => document.getElementById('cimaise-tab-icon').getAttribute('href') !== href, previousIcon);
   await page.locator('#admin-theme-toggle').click();
+  await customFavicon.locator('#favicon-source-clear-dark').click();
+  await saveForm('#branding-form');
+  await page.reload();
+  assert.equal(await faviconLight.getAttribute('data-dark-icon'), lightIcon);
 
   await page.goto('/admin/pages/about');
   await page.locator('[name="about_menu_label"]').fill('Contact');

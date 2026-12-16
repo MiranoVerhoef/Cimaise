@@ -2017,7 +2017,7 @@
     "admin.pages.home.album_grid_menu.home_short": "Home",
     "admin.pages.home.album_grid_menu.drop_here": "Sposta qui una categoria",
     "admin.settings.favicon_source": "Favicon personalizzata",
-    "admin.settings.favicon_source_desc": "Carica un’icona separata per ogni tema, poi genera entrambe.",
+    "admin.settings.favicon_source_desc": "Carica un’icona per ogni tema. Il salvataggio genera automaticamente le favicon. Il tema chiaro usa il logo del sito se non è impostata un’icona personalizzata.",
     "admin.settings.favicon_source_formats": "PNG, JPG, WebP (formato quadrato consigliato)",
     "admin.settings.favicons_dont_save_note": "Questa azione non salva le altre impostazioni. Se necessario, salva prima le modifiche.",
     "admin.settings.favicons_generated": "Logo aggiornato + {count} favicon generate",

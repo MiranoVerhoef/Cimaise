@@ -81,8 +81,23 @@ class SettingsController extends BaseController
             $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.csrf_invalid')];
             return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
         }
+        $lock = @fopen(dirname(__DIR__, 3) . '/storage/tmp/favicon-source.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            if ($lock !== false) {
+                fclose($lock);
+            }
+            $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_failed')];
+            return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
+        }
+
         $svc = new SettingsService($this->db);
-        $svc->setMany($this->brandingChanges((array) $request->getParsedBody()));
+        try {
+            $svc->setMany($this->brandingChanges((array) $request->getParsedBody()));
+            $this->refreshBrandingFavicons($svc);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
         $this->clearPageCache($svc);
         $_SESSION['flash'][] = ['type' => 'success', 'message' => trans('admin.flash.settings_saved')];
         return $response->withHeader('Location', $this->redirect('/admin/branding') . '?saved=1')->withStatus(302);
@@ -913,81 +928,91 @@ class SettingsController extends BaseController
             return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
         }
 
-        try {
-            // Get favicon source path from settings
-            $svc = new SettingsService($this->db);
-            $dark = ($request->getQueryParams()['theme'] ?? null) === 'dark';
-            $theme = $dark ? 'dark' : 'light';
-            $sourcePath = (string) $svc->get($dark ? 'site.favicon_source_dark' : 'site.favicon_source', '');
-
-            if ($sourcePath === '') {
-                $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_required')];
-                return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
-            }
-
-            // Convert relative path to absolute path
-            $publicPath = dirname(__DIR__, 3) . '/public';
-            $absoluteSourcePath = realpath($publicPath . $sourcePath);
-            $publicRoot = realpath($publicPath);
-
-            if ($absoluteSourcePath === false || $publicRoot === false
-                || !str_starts_with($absoluteSourcePath, $publicRoot . DIRECTORY_SEPARATOR)
-                || !is_file($absoluteSourcePath)) {
-                $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_not_found')];
-                return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
-            }
-
-            // Validate file is readable
-            if (!is_readable($absoluteSourcePath)) {
-                $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_not_readable')];
-                return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
-            }
-
-            // Validate MIME type
-            $mimeType = mime_content_type($absoluteSourcePath);
-            if (!$mimeType || !str_starts_with($mimeType, 'image/')) {
-                $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_must_be_image')];
-                return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
-            }
-
-            // Generate favicons
-            $faviconService = new \App\Services\FaviconService($publicPath);
-            $result = $faviconService->generateFavicons($absoluteSourcePath, $theme);
-
-            if ($result['success']) {
-                $file = 'media/favicon-' . $theme . '.png';
-                if (in_array($file, $result['generated'], true)) {
-                    $svc->set('site.favicon_' . $theme . '_revision', hash_file('sha256', $publicPath . '/' . $file));
-                }
-                if (!$dark) {
-                    $svc->set('pwa.existing_icons', []);
-                }
-                $this->clearPageCache($svc);
-                $generatedCount = count($result['generated']);
-                $message = str_replace('{count}', (string)$generatedCount, trans('admin.flash.favicon_success'));
-
-                if (!empty($result['errors'])) {
-                    $errorSuffix = str_replace('{errors}', implode(', ', $result['errors']), trans('admin.flash.favicon_error_suffix'));
-                    $message .= '. ' . $errorSuffix;
-                    $_SESSION['flash'][] = ['type' => 'warning', 'message' => $message];
-                } else {
-                    $_SESSION['flash'][] = ['type' => 'success', 'message' => $message];
-                }
-            } else {
-                $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_failed')];
-            }
-
-        } catch (\Throwable $e) {
-            Logger::error('Error generating favicons from source', [
-                'error' => $e->getMessage(),
-            ], 'favicon');
-            $_SESSION['flash'][] = [
-                'type' => 'danger',
-                'message' => trans('admin.flash.favicon_failed')
-            ];
+        $svc = new SettingsService($this->db);
+        $theme = ($request->getQueryParams()['theme'] ?? null) === 'dark' ? 'dark' : 'light';
+        $key = $theme === 'dark' ? 'site.favicon_source_dark' : 'site.favicon_source';
+        $source = (string) $svc->get($key, '');
+        if ($source === '') {
+            $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.favicon_source_required')];
+        } else {
+            $this->generateThemedFavicon($svc, $source, $theme, true);
+            $this->clearPageCache($svc);
         }
 
         return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
+    }
+
+    private function refreshBrandingFavicons(SettingsService $settings): void
+    {
+        $light = (string) $settings->get('site.favicon_source', '');
+        if ($light === '' && $settings->get('site.logo_type') === 'image') {
+            $light = (string) $settings->get('site.logo', '');
+        }
+
+        if ($light !== '') {
+            $this->generateThemedFavicon($settings, $light, 'light');
+        } elseif ($settings->get('site.favicon_light_revision')) {
+            // Replace old public icon sizes when removing a custom light icon.
+            if ($this->generateThemedFavicon($settings, '/favicon-source.png', 'light')) {
+                $settings->set('site.favicon_light_revision', '');
+            }
+        }
+
+        $dark = (string) $settings->get('site.favicon_source_dark', '');
+        if ($dark !== '') {
+            $this->generateThemedFavicon($settings, $dark, 'dark');
+        } elseif ($settings->get('site.favicon_dark_revision')) {
+            $settings->set('site.favicon_dark_revision', '');
+        }
+    }
+
+    private function generateThemedFavicon(SettingsService $settings, string $source, string $theme, bool $reportSuccess = false): bool
+    {
+        try {
+            $publicPath = dirname(__DIR__, 3) . '/public';
+            $absoluteSource = realpath($publicPath . $source);
+            $publicRoot = realpath($publicPath);
+            if ($absoluteSource === false || $publicRoot === false
+                || !str_starts_with($absoluteSource, $publicRoot . DIRECTORY_SEPARATOR)
+                || !is_file($absoluteSource)) {
+                $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_source_not_found')];
+                return false;
+            }
+            if (!is_readable($absoluteSource)) {
+                $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_source_not_readable')];
+                return false;
+            }
+            if (!str_starts_with(mime_content_type($absoluteSource) ?: '', 'image/')) {
+                $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_source_must_be_image')];
+                return false;
+            }
+
+            $result = (new \App\Services\FaviconService($publicPath))->generateFavicons($absoluteSource, $theme);
+            $file = 'media/favicon-' . $theme . '.png';
+            if (!in_array($file, $result['generated'] ?? [], true)) {
+                $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_failed')];
+                return false;
+            }
+
+            $settings->set('site.favicon_' . $theme . '_revision', hash_file('sha256', $publicPath . '/' . $file));
+            if ($theme === 'light') {
+                $settings->set('pwa.existing_icons', []);
+            }
+            if (!empty($result['errors'])) {
+                $message = str_replace('{errors}', implode(', ', $result['errors']), trans('admin.flash.favicon_error_suffix'));
+                $_SESSION['flash'][] = ['type' => 'warning', 'message' => $message];
+                return false;
+            }
+            if ($reportSuccess) {
+                $message = str_replace('{count}', (string) count($result['generated']), trans('admin.flash.favicon_success'));
+                $_SESSION['flash'][] = ['type' => 'success', 'message' => $message];
+            }
+            return true;
+        } catch (\Throwable $e) {
+            Logger::error('Error generating favicons from source', ['error' => $e->getMessage()], 'favicon');
+            $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_failed')];
+            return false;
+        }
     }
 
     /**
