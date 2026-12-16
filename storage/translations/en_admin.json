@@ -2003,7 +2003,7 @@
     "admin.pages.home.album_grid_menu.home_short": "Home",
     "admin.pages.home.album_grid_menu.drop_here": "Move a category here",
     "admin.settings.favicon_source": "Custom Favicon",
-    "admin.settings.favicon_source_desc": "Upload a separate icon for each theme, then generate each one.",
+    "admin.settings.favicon_source_desc": "Upload an icon for each theme. Save generates the favicons automatically. The light theme uses the site logo when no custom icon is set.",
     "admin.settings.favicon_source_formats": "PNG, JPG, WebP (square recommended)",
     "admin.settings.favicons_dont_save_note": "This action does not save other settings. Save your changes first if needed.",
     "admin.settings.favicons_generated": "Logo updated + {count} favicons generated",

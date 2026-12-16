@@ -906,7 +906,6 @@ function initFaviconSourceUpload(suffix){
   const preview = document.getElementById('favicon-source-preview' + suffix);
   const placeholder = document.getElementById('favicon-source-placeholder' + suffix);
   const clearBtn = document.getElementById('favicon-source-clear' + suffix);
-  const generateBtn = document.getElementById('generate-favicons-text-btn' + suffix);
   if (!area || !hidden) return;
   if (area._uppyInitialized) return; area._uppyInitialized = true;
   const endpoint = area.dataset.endpoint;
@@ -964,7 +963,6 @@ function initFaviconSourceUpload(suffix){
       if (preview) { preview.src = (window.basePath || '') + body.path + '?v=' + Date.now(); preview.classList.remove('hidden'); }
       if (placeholder) placeholder.classList.add('hidden');
       if (clearBtn) clearBtn.classList.remove('hidden');
-      if (generateBtn) { generateBtn.disabled = false; generateBtn.classList.remove('opacity-50', 'cursor-not-allowed'); }
       if (window.showToast) window.showToast(t('admin.settings.favicon_source_uploaded') || 'Image uploaded', 'success');
     } else if (first) {
       if (window.showToast) window.showToast(t('admin.settings.favicon_source_upload_failed') || 'Upload failed', 'error');
@@ -982,7 +980,6 @@ function initFaviconSourceUpload(suffix){
       if (preview) preview.classList.add('hidden');
       if (placeholder) placeholder.classList.remove('hidden');
       clearBtn.classList.add('hidden');
-      if (generateBtn) { generateBtn.disabled = true; generateBtn.classList.add('opacity-50', 'cursor-not-allowed'); }
       if (window.showToast) window.showToast(t('admin.settings.favicon_source_removed') || 'Image removed (save to apply)', 'info');
     });
   }
