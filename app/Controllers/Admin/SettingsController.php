@@ -79,7 +79,7 @@ class SettingsController extends BaseController
     {
         if (!$this->validateCsrf($request)) {
             $_SESSION['flash'][] = ['type' => 'danger', 'message' => trans('admin.flash.csrf_invalid')];
-            return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
+            return $this->brandingSaveResponse($request, $response);
         }
         $lock = @fopen(dirname(__DIR__, 3) . '/storage/tmp/favicon-source.lock', 'c');
         if ($lock === false || !flock($lock, LOCK_EX)) {
@@ -87,7 +87,7 @@ class SettingsController extends BaseController
                 fclose($lock);
             }
             $_SESSION['flash'][] = ['type' => 'warning', 'message' => trans('admin.flash.favicon_failed')];
-            return $response->withHeader('Location', $this->redirect('/admin/branding'))->withStatus(302);
+            return $this->brandingSaveResponse($request, $response);
         }
 
         $svc = new SettingsService($this->db);
@@ -100,7 +100,17 @@ class SettingsController extends BaseController
         }
         $this->clearPageCache($svc);
         $_SESSION['flash'][] = ['type' => 'success', 'message' => trans('admin.flash.settings_saved')];
-        return $response->withHeader('Location', $this->redirect('/admin/branding') . '?saved=1')->withStatus(302);
+        return $this->brandingSaveResponse($request, $response, true);
+    }
+
+    private function brandingSaveResponse(Request $request, Response $response, bool $saved = false): Response
+    {
+        $location = $this->redirect('/admin/branding') . ($saved ? '?saved=1' : '');
+        if ($request->getHeaderLine('Accept') === 'application/json') {
+            $response->getBody()->write(json_encode(['redirect' => $location], JSON_THROW_ON_ERROR));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
+        return $response->withHeader('Location', $location)->withStatus(302);
     }
 
     /** @param array<string, mixed> $data
