@@ -2162,6 +2162,7 @@
     "admin.settings.site_description_default": "Professional Photography Portfolio",
     "admin.settings.site_language": "Site Language",
     "admin.settings.branding_description": "Choose your light and dark logos, logo type and favicons.",
+    "admin.settings.branding_generation": "Saving and generating branding images…",
     "admin.settings.site_logo": "Site Logo",
     "admin.settings.site_title": "Site Title",
     "admin.settings.slideshow": "Slideshow",

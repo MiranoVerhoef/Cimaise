@@ -125,10 +125,39 @@
     {% endfor %}
     </div>
   </section>
-  <button type="submit" class="btn-primary"><i class="fas fa-save mr-2"></i>{{ trans('admin.common.save') }}</button>
+  <div id="branding-generation" class="hidden max-w-md space-y-2 text-sm text-gray-700">
+    <p id="branding-generation-label">{{ trans('admin.settings.branding_generation') }}</p>
+    <progress class="block h-2 w-full" aria-labelledby="branding-generation-label"></progress>
+  </div>
+  <div>
+    <button id="branding-save" type="submit" class="btn-primary disabled:opacity-50"><i class="fas fa-save mr-2"></i>{{ trans('admin.common.save') }}</button>
+    <span id="branding-generation-announcement" role="status" class="sr-only"></span>
+  </div>
 </form>
 <script nonce="{{ csp_nonce() }}">
 (function () {
+  const form = document.getElementById('branding-form');
+  if (!form || form.dataset.generationBound) return;
+  form.dataset.generationBound = 'true';
+  const save = document.getElementById('branding-save');
+  const generation = document.getElementById('branding-generation');
+  const announcement = document.getElementById('branding-generation-announcement');
+  form.addEventListener('submit', event => {
+    if (save.disabled) {
+      event.preventDefault();
+      return;
+    }
+
+    save.disabled = true;
+    generation.classList.remove('hidden');
+    announcement.textContent = document.getElementById('branding-generation-label').textContent;
+    window.addEventListener('pagehide', () => {
+      save.disabled = false;
+      generation.classList.add('hidden');
+      announcement.textContent = '';
+    }, { once: true });
+  });
+
   const logoTypeRadios = document.querySelectorAll('input[name="logo_type"]');
   const imageSection = document.getElementById('logo-image-section');
   const textSection = document.getElementById('logo-text-section');
