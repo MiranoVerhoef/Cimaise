@@ -602,8 +602,23 @@ const assert = require('node:assert/strict');
   const darkFavicon = await (await darkFaviconResponse).json();
   assert.equal(darkFavicon.ok, true);
   await page.waitForFunction(path => document.getElementById('favicon_source-dark')?.value === path, darkFavicon.path);
-  await saveForm('#branding-form');
-  await page.reload();
+  let releaseBrandingSave;
+  const brandingSaveGate = new Promise(resolve => { releaseBrandingSave = resolve; });
+  await page.route('**/admin/branding', async route => {
+    if (route.request().method() === 'POST') await brandingSaveGate;
+    await route.continue();
+  });
+  try {
+    await page.locator('#branding-save').click({ noWaitAfter: true });
+    await page.locator('#branding-generation progress').waitFor();
+    assert.equal(await page.locator('#branding-save').isDisabled(), true);
+  } finally {
+    releaseBrandingSave();
+  }
+  await page.waitForURL(/\/admin\/branding\?saved=1$/);
+  await page.unroute('**/admin/branding');
+  assert.equal(await page.locator('#branding-generation').isVisible(), false);
+  assert.equal(await page.locator('#branding-save').isEnabled(), true);
   const customIcon = await context.request.get('/favicon.ico');
   assert.equal(customIcon.status(), 200);
   assert.notDeepEqual(await customIcon.body(), faviconBefore);

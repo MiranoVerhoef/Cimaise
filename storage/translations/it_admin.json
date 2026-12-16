@@ -2176,6 +2176,8 @@
     "admin.settings.site_description_default": "Portfolio fotografico professionale",
     "admin.settings.site_language": "Lingua Sito",
     "admin.settings.branding_description": "Scegli i loghi chiaro e scuro, il tipo di logo e le favicon.",
+    "admin.settings.branding_generation": "Salvataggio e generazione di loghi e favicon…",
+    "admin.settings.branding_save_failed": "Impossibile salvare il logo e le favicon. Riprova.",
     "admin.settings.site_logo": "Logo Sito",
     "admin.settings.site_title": "Titolo Sito",
     "admin.settings.slideshow": "Slideshow",
