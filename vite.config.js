@@ -32,6 +32,12 @@ function cleanStaleBuilds() {
       if (fs.existsSync(manifest)) {
         fs.unlinkSync(manifest)
       }
+    },
+    closeBundle() {
+      const outDir = path.resolve(__dirname, 'public/assets')
+      const manifest = JSON.parse(fs.readFileSync(path.join(outDir, '.vite', 'manifest.json'), 'utf8'))
+      // The installer and service worker use the unhashed stylesheet URL.
+      fs.copyFileSync(path.join(outDir, manifest['resources/app.css'].file), path.join(outDir, 'app.css'))
     }
   }
 }

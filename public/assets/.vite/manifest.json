@@ -23,12 +23,12 @@
     "name": "lenis"
   },
   "resources/admin-app.css": {
-    "file": "admin-app-Ddk3aq0h.css",
+    "file": "admin-app-B9w2KsZW.css",
     "src": "resources/admin-app.css",
     "isEntry": true
   },
   "resources/admin.js": {
-    "file": "admin-Df2EPXd8.js",
+    "file": "admin-C1Ll-PO_.js",
     "name": "admin",
     "src": "resources/admin.js",
     "isEntry": true,
@@ -36,11 +36,11 @@
       "__commonjsHelpers-lGe4XDVY.js"
     ],
     "css": [
-      "admin-DhmGQElJ.css"
+      "admin-Bpi-BOSb.css"
     ]
   },
   "resources/app.css": {
-    "file": "app-D4rEnHhX.css",
+    "file": "app-SCGn838L.css",
     "src": "resources/app.css",
     "isEntry": true
   },
@@ -80,7 +80,7 @@
     ]
   },
   "resources/js/home-modern.js": {
-    "file": "js/home-modern-CnNPKoWg.js",
+    "file": "js/home-modern-C2sGiEOY.js",
     "name": "js/home-modern",
     "src": "resources/js/home-modern.js",
     "isEntry": true,
