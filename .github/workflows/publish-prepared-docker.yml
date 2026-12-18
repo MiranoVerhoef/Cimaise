@@ -1,0 +1,156 @@
+name: Publish verified Docker archives
+on:
+  push:
+    branches: ["release/1.5.2-test.1-publish"]
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency: cimaise-docker-1.5.2-test.1
+jobs:
+  import:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            sha256: b048d7839ddd07a1b05f1cca5368a61285e75407ae79634cde31396729e66fee
+            runner: ubuntu-24.04
+          - arch: arm64
+            sha256: eb1c3f899ea4b8c6b5123841446958e5c49168ef70fcb4f9ae5ec4e35c013f74
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50277393044
+          name: encrypted-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/transfer
+      - name: Verify and import scanned archive
+        env:
+          IDENTITY: ${{ secrets.CIMAISE_TEST_1521_TRANSFER }}
+          ARCHIVE_SHA: ${{ matrix.sha256 }}
+          ARCH: ${{ matrix.arch }}
+          SOURCE: fca06fc878fd41f257bd8a1a64c4e9b9693dcb4f
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age >/dev/null
+          umask 077
+          key="$RUNNER_TEMP/transfer.agekey"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$IDENTITY" > "$key"
+          age --decrypt -i "$key" -o "$RUNNER_TEMP/cimaise.tar.gz" "$RUNNER_TEMP/transfer/cimaise.tar.gz.age"
+          printf '%s  %s\n' "$ARCHIVE_SHA" "$RUNNER_TEMP/cimaise.tar.gz" | sha256sum -c --status
+          docker load -i "$RUNNER_TEMP/cimaise.tar.gz"
+          image=cimaise-local:1.5.2-test.1
+          test "$(docker inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")" = "$SOURCE"
+          docker run --rm --entrypoint php "$image" -r 'echo "Release PHP ", PHP_VERSION, "\n"; exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 5 && PHP_VERSION === "8.5.14" ? 0 : 1);'
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push verified platform image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          target="ghcr.io/${GITHUB_REPOSITORY,,}:1.5.2-test.1-${ARCH}"
+          docker tag cimaise-local:1.5.2-test.1 "$target"
+          docker push "$target"
+
+  publish:
+    needs: import
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the multi-platform test tag and source ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: fca06fc878fd41f257bd8a1a64c4e9b9693dcb4f
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:1.5.2-test.1"
+          if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
+            echo "The final test tag already exists"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.5.2-test.1" --silent 2>/dev/null; then
+            echo "The source tag already exists"; exit 1
+          fi
+          docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+          docker buildx imagetools inspect "$image"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f ref=refs/tags/v1.5.2-test.1 -f "sha=$SOURCE" --silent
+
+  verify-public:
+    needs: publish
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fca06fc878fd41f257bd8a1a64c4e9b9693dcb4f
+          persist-credentials: false
+      - name: Pull and verify the public release
+        env:
+          ARCH: ${{ matrix.arch }}
+          SOURCE: fca06fc878fd41f257bd8a1a64c4e9b9693dcb4f
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:1.5.2-test.1"
+          docker pull --platform "linux/$ARCH" "$image"
+          test "$(docker image inspect --format '{{.Config.StopSignal}}' "$image")" = SIGTERM
+          test "$(docker inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")" = "$SOURCE"
+          test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")" = "https://github.com/$GITHUB_REPOSITORY"
+          docker run --rm --entrypoint php "$image" -r 'echo "Published PHP ", PHP_VERSION, "\n"; exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 5 && PHP_VERSION === "8.5.14" ? 0 : 1);'
+          container="$(docker create "$image")"
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          docker cp "$container:/var/www/html/app" "$RUNNER_TEMP/published-app"
+          diff -qr app "$RUNNER_TEMP/published-app"
+          for path in version.json public/assets/js/album-grid-menu-editor.js public/assets/js/album-layout-editor.js public/assets/js/album-layout-preview.js; do
+            docker cp "$container:/var/www/html/$path" "$RUNNER_TEMP/published-file"
+            cmp "$path" "$RUNNER_TEMP/published-file"
+          done
+          docker cp "$container:/usr/share/cimaise/translations/nl.json" "$RUNNER_TEMP/published-file"
+          cmp storage/translations/nl.json "$RUNNER_TEMP/published-file"
+
+  promote-latest:
+    needs: verify-public
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Move latest to the verified release
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create --tag "$repo:latest" "$repo:1.5.2-test.1"
+          docker buildx imagetools inspect --raw "$repo:1.5.2-test.1" > "$RUNNER_TEMP/versioned-manifest.json"
+          docker buildx imagetools inspect --raw "$repo:latest" > "$RUNNER_TEMP/latest-manifest.json"
+          cmp "$RUNNER_TEMP/versioned-manifest.json" "$RUNNER_TEMP/latest-manifest.json"
+          docker buildx imagetools inspect "$repo:latest"
