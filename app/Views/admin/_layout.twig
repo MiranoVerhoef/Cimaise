@@ -1356,6 +1356,8 @@
       async function runPageScripts() {
         for (const inert of Array.from(pageContent.querySelectorAll('script'))) {
           if (!inert.isConnected) continue;
+          // Data scripts are already usable after insertion and must retain their identifiers.
+          if (inert.type && !/^(module|(?:text|application)\/javascript)$/i.test(inert.type)) continue;
           const live = document.createElement('script');
           if (inert.type) live.type = inert.type;
           if (window.cspNonce) live.setAttribute('nonce', window.cspNonce);
